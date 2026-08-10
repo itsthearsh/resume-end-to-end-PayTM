@@ -2,6 +2,8 @@ import { db } from "@repo/db";
 import { Card } from "@repo/ui/card";
 import { AppHeader } from "../../components/AppHeader";
 import { AddMoneyForm } from "../../components/AddMoneyForm";
+import { SendMoneyForm } from "../../components/SendMoneyForm";
+import { TransferHistory, type TransferRow } from "../../components/TransferHistory";
 import { OnRampStatusBanner } from "../../components/OnRampStatusBanner";
 import { formatPaise } from "../../lib/money";
 import { requireUserId } from "../../lib/session";
@@ -23,7 +25,7 @@ export default async function DashboardPage({
 }) {
   const userId = await requireUserId();
 
-  const [user, balance, onRamps] = await Promise.all([
+  const [user, balance, onRamps, sent, received] = await Promise.all([
     db.user.findUnique({ where: { id: userId }, select: { name: true, phone: true } }),
     db.balance.findUnique({ where: { userId }, select: { amount: true, locked: true } }),
     db.onRampTransaction.findMany({
@@ -32,10 +34,41 @@ export default async function DashboardPage({
       take: 10,
       select: { id: true, amount: true, status: true, provider: true, startTime: true },
     }),
+    db.p2PTransfer.findMany({
+      where: { fromUserId: userId },
+      orderBy: { timestamp: "desc" },
+      take: 10,
+      select: { id: true, amount: true, timestamp: true, toUser: { select: { name: true, phone: true } } },
+    }),
+    db.p2PTransfer.findMany({
+      where: { toUserId: userId },
+      orderBy: { timestamp: "desc" },
+      take: 10,
+      select: { id: true, amount: true, timestamp: true, fromUser: { select: { name: true, phone: true } } },
+    }),
   ]);
 
   const amount = balance?.amount ?? 0;
   const locked = balance?.locked ?? 0;
+
+  const transfers: TransferRow[] = [
+    ...sent.map((t) => ({
+      id: t.id,
+      amount: t.amount,
+      timestamp: t.timestamp,
+      direction: "sent" as const,
+      counterparty: t.toUser.name ?? t.toUser.phone,
+    })),
+    ...received.map((t) => ({
+      id: t.id,
+      amount: t.amount,
+      timestamp: t.timestamp,
+      direction: "received" as const,
+      counterparty: t.fromUser.name ?? t.fromUser.phone,
+    })),
+  ]
+    .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime())
+    .slice(0, 10);
 
   return (
     <main className="mx-auto max-w-3xl p-8">
@@ -60,6 +93,14 @@ export default async function DashboardPage({
 
         <Card title="Add money">
           <AddMoneyForm />
+        </Card>
+
+        <Card title="Send money">
+          <SendMoneyForm />
+        </Card>
+
+        <Card title="Recent transfers">
+          <TransferHistory transfers={transfers} />
         </Card>
       </div>
 
