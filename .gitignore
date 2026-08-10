@@ -1,0 +1,17 @@
+node_modules/
+.turbo/
+dist/
+build/
+.next/
+out/
+
+.env
+.env.*
+!.env.example
+
+*.log
+npm-debug.log*
+*.tsbuildinfo
+.DS_Store
+.vscode/
+.idea/

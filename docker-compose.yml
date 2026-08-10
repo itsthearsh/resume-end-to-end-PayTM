@@ -1,0 +1,27 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: paytm-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: paytm
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d paytm"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # bank-server and bank-webhook join this file in build steps 2-3, once their
+  # multi-stage Dockerfiles exist. They will use:
+  #   depends_on: { postgres: { condition: service_healthy } }
+  # and reach Postgres at host `postgres`, not localhost.
+
+volumes:
+  pgdata:

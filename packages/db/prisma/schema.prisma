@@ -1,0 +1,132 @@
+// Paytm-style payments platform — core schema.
+//
+// MONEY RULE: every amount below is an Int holding PAISE. Never Float, never rupees.
+// Formatting to rupees happens at the UI edge only.
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Status {
+  Processing
+  Success
+  Failure
+}
+
+enum AuthType {
+  Google
+}
+
+model User {
+  id       Int     @id @default(autoincrement())
+  email    String  @unique
+  name     String?
+  phone    String  @unique
+  password String
+
+  balance             Balance?
+  onRampTransactions  OnRampTransaction[]
+  offRampTransactions OffRampTransaction[]
+  sentTransfers       P2PTransfer[]        @relation("SentTransfers")
+  receivedTransfers   P2PTransfer[]        @relation("ReceivedTransfers")
+  merchantPayments    MerchantPayment[]
+}
+
+model Merchant {
+  id        Int      @id @default(autoincrement())
+  email     String   @unique
+  name      String?
+  auth_type AuthType
+
+  balance             Balance?
+  offRampTransactions OffRampTransaction[]
+  payments            MerchantPayment[]
+}
+
+/// Polymorphic wallet: exactly one of userId / merchantId is set.
+/// Prisma cannot express that as a check constraint, so the generated migration
+/// SQL is hand-edited to add:
+///   ALTER TABLE "Balance" ADD CONSTRAINT "balance_owner_exactly_one"
+///     CHECK (num_nonnulls("userId", "merchantId") = 1);
+model Balance {
+  id         Int  @id @default(autoincrement())
+  userId     Int? @unique
+  merchantId Int? @unique
+  amount     Int  @default(0) // paise, settled + spendable
+  locked     Int  @default(0) // paise, reserved by an in-flight off-ramp
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  merchant Merchant? @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+}
+
+/// Bank -> wallet. Created as Processing; only the verified webhook flips it to Success.
+model OnRampTransaction {
+  id        Int      @id @default(autoincrement())
+  token     String   @unique
+  userId    Int
+  amount    Int // paise
+  status    Status   @default(Processing)
+  provider  String
+  startTime DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([status])
+}
+
+/// Wallet -> bank. Owned by a user OR a merchant, same exactly-one rule as Balance:
+///   ALTER TABLE "OffRampTransaction" ADD CONSTRAINT "offramp_owner_exactly_one"
+///     CHECK (num_nonnulls("userId", "merchantId") = 1);
+model OffRampTransaction {
+  id          Int      @id @default(autoincrement())
+  token       String   @unique
+  userId      Int?
+  merchantId  Int?
+  amount      Int // paise
+  status      Status   @default(Processing)
+  bankAccount String
+  startTime   DateTime @default(now())
+
+  user     User?     @relation(fields: [userId], references: [id])
+  merchant Merchant? @relation(fields: [merchantId], references: [id])
+
+  @@index([userId])
+  @@index([merchantId])
+  @@index([status])
+}
+
+model P2PTransfer {
+  id         Int      @id @default(autoincrement())
+  fromUserId Int
+  toUserId   Int
+  amount     Int // paise
+  timestamp  DateTime @default(now())
+
+  fromUser User @relation("SentTransfers", fields: [fromUserId], references: [id])
+  toUser   User @relation("ReceivedTransfers", fields: [toUserId], references: [id])
+
+  @@index([fromUserId])
+  @@index([toUserId])
+}
+
+model MerchantPayment {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  merchantId Int
+  amount     Int // paise
+  status     Status   @default(Processing)
+  timestamp  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id])
+  merchant Merchant @relation(fields: [merchantId], references: [id])
+
+  @@index([userId])
+  @@index([merchantId])
+}
