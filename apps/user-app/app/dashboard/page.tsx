@@ -3,6 +3,7 @@ import { Card } from "@repo/ui/card";
 import { AppHeader } from "../../components/AppHeader";
 import { AddMoneyForm } from "../../components/AddMoneyForm";
 import { SendMoneyForm } from "../../components/SendMoneyForm";
+import { WithdrawForm } from "../../components/WithdrawForm";
 import { TransferHistory, type TransferRow } from "../../components/TransferHistory";
 import { OnRampStatusBanner } from "../../components/OnRampStatusBanner";
 import { formatPaise } from "../../lib/money";
@@ -47,6 +48,13 @@ export default async function DashboardPage({
       select: { id: true, amount: true, timestamp: true, fromUser: { select: { name: true, phone: true } } },
     }),
   ]);
+
+  const withdrawals = await db.offRampTransaction.findMany({
+    where: { userId },
+    orderBy: { startTime: "desc" },
+    take: 10,
+    select: { id: true, amount: true, status: true, bankAccount: true, startTime: true },
+  });
 
   const amount = balance?.amount ?? 0;
   const locked = balance?.locked ?? 0;
@@ -101,6 +109,32 @@ export default async function DashboardPage({
 
         <Card title="Recent transfers">
           <TransferHistory transfers={transfers} />
+        </Card>
+
+        <Card title="Withdraw to bank">
+          <WithdrawForm />
+        </Card>
+
+        <Card title="Withdrawals">
+          {withdrawals.length === 0 ? (
+            <p className="text-sm text-slate-600">No withdrawals yet.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {withdrawals.map((w) => (
+                <li key={w.id} className="flex items-center justify-between py-3">
+                  <div>
+                    <p className="text-sm font-medium">{formatPaise(w.amount)}</p>
+                    <p className="text-xs text-slate-500">
+                      {w.bankAccount} · {w.startTime.toLocaleString("en-IN")}
+                    </p>
+                  </div>
+                  <span className={`text-xs font-medium ${STATUS_TONE[w.status] ?? ""}`}>
+                    {w.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
       </div>
 

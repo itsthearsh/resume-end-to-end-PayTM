@@ -9,7 +9,8 @@
     "lint": "next lint",
     "check-types": "tsc --noEmit",
     "test:double-spend": "tsx scripts/double-spend-test.ts",
-    "test:deadlock": "tsx scripts/deadlock-test.ts"
+    "test:deadlock": "tsx scripts/deadlock-test.ts",
+    "test:offramp": "tsx scripts/offramp-test.ts"
   },
   "dependencies": {
     "@repo/db": "*",

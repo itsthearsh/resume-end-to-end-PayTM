@@ -2,6 +2,7 @@ import { db } from "@repo/db";
 import { Card } from "@repo/ui/card";
 import { formatPaise } from "@repo/ui/money";
 import { MerchantHeader } from "../../components/MerchantHeader";
+import { PayoutAccountForm } from "../../components/PayoutAccountForm";
 import { buildPaymentUrl, renderQrDataUrl } from "../../lib/qr";
 import { requireMerchantId } from "../../lib/session";
 
@@ -17,7 +18,10 @@ export default async function DashboardPage() {
   const merchantId = await requireMerchantId();
 
   const [merchant, balance, payments] = await Promise.all([
-    db.merchant.findUnique({ where: { id: merchantId }, select: { name: true, email: true } }),
+    db.merchant.findUnique({
+      where: { id: merchantId },
+      select: { name: true, email: true, bankAccount: true },
+    }),
     db.balance.findUnique({ where: { merchantId }, select: { amount: true, locked: true } }),
     db.merchantPayment.findMany({
       where: { merchantId },
@@ -63,6 +67,10 @@ export default async function DashboardPage() {
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={qrDataUrl} alt="Payment QR code" width={260} height={260} className="mx-auto" />
           <p className="mt-3 break-all text-center text-xs text-slate-500">{paymentUrl}</p>
+        </Card>
+
+        <Card title="Payout account">
+          <PayoutAccountForm current={merchant?.bankAccount ?? null} />
         </Card>
       </div>
 

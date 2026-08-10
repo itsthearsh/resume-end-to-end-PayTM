@@ -43,6 +43,9 @@ model Merchant {
   email     String   @unique
   name      String?
   auth_type AuthType
+  /// Destination for scheduled payouts. Null until the merchant sets one, and
+  /// the payout sweeper skips merchants without it rather than guessing.
+  bankAccount String?
 
   balance             Balance?
   offRampTransactions OffRampTransaction[]

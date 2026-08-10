@@ -1,12 +1,5 @@
-import { createHmac } from "node:crypto";
 import { config } from "./config";
-
-// The bank is a separate deployable; the shared secret is the contract, not the
-// code. Signing is three lines, so it lives here rather than in a shared package
-// that would couple this dummy to the wallet's internals.
-function sign(body: string, secret: string): string {
-  return createHmac("sha256", secret).update(body, "utf8").digest("hex");
-}
+import { sign, SIGNATURE_HEADER } from "./signature";
 
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 250;
@@ -30,7 +23,7 @@ export async function sendSettlementWebhook(token: string, amount: number): Prom
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-webhook-signature": signature,
+          [SIGNATURE_HEADER]: signature,
         },
         body,
       });
