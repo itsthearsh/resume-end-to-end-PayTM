@@ -1,14 +1,21 @@
-import { Card } from "@repo/ui/card";
+import { redirect } from "next/navigation";
+import { getOptionalUserId } from "../lib/session";
 
-export default function Home() {
-  return (
-    <main className="mx-auto max-w-2xl p-10">
-      <h1 className="mb-6 text-2xl font-bold">User App</h1>
-      <Card title="Scaffold">
-        <p className="text-sm text-slate-600">
-          Wallet, P2P transfer, add money and withdraw land here in later steps.
-        </p>
-      </Card>
-    </main>
-  );
+/// The bank returns the browser to "/" with an ?onramp= status. Forward the query
+/// through to the dashboard, otherwise the status banner never has anything to show.
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Record<string, string | string[] | undefined>;
+}) {
+  const userId = await getOptionalUserId();
+  if (!userId) redirect("/signin");
+
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(searchParams)) {
+    if (typeof value === "string") params.set(key, value);
+  }
+
+  const query = params.toString();
+  redirect(query ? `/dashboard?${query}` : "/dashboard");
 }
