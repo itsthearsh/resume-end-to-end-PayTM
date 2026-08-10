@@ -19,11 +19,4 @@ export const amountSchema = rupeeStringToPaise
   .refine((paise) => paise >= MIN_AMOUNT_PAISE, `Minimum is ${MIN_AMOUNT_PAISE / 100} rupee`)
   .refine((paise) => paise <= MAX_AMOUNT_PAISE, `Maximum is ${MAX_AMOUNT_PAISE / 100} rupees`);
 
-/// Paise -> display string. The only place division by 100 is allowed.
-export function formatPaise(paise: number): string {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    minimumFractionDigits: 2,
-  }).format(paise / 100);
-}
+export { formatPaise } from "@repo/ui/money";

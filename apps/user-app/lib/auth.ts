@@ -39,6 +39,32 @@ export const authOptions: NextAuthOptions = {
   session: { strategy: "jwt" },
   secret: process.env.NEXTAUTH_SECRET,
   pages: { signIn: "/signin" },
+  // Cookies are scoped by host, not by port, so on localhost the wallet and the
+  // merchant console would otherwise overwrite each other's session cookie.
+  cookies: {
+    sessionToken: {
+      name: "paytm-user.session-token",
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: process.env.NODE_ENV === "production",
+      },
+    },
+    csrfToken: {
+      name: "paytm-user.csrf-token",
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: process.env.NODE_ENV === "production",
+      },
+    },
+    callbackUrl: {
+      name: "paytm-user.callback-url",
+      options: { sameSite: "lax", path: "/", secure: process.env.NODE_ENV === "production" },
+    },
+  },
   callbacks: {
     async jwt({ token, user }) {
       if (user) token.sub = user.id;
