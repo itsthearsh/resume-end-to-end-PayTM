@@ -2,13 +2,45 @@ import "dotenv/config";
 import { db } from "@repo/db";
 import { requestWithdrawal, WithdrawalError } from "../lib/offramp";
 
-/// Exercises the whole off-ramp: reserve, sweep to the bank, settle by webhook.
+/// Exercises the reservation half of the off-ramp: an unaffordable withdrawal is
+/// refused, and affordable ones move money from spendable into locked without it
+/// leaving the system.
 ///
-/// Run with: npm run test:offramp -w user-app
-/// Needs Postgres, bank-server and bank-webhook running, and the sweeper is
-/// invoked separately by the caller between the phases this script prints.
+/// Settlement is deliberately not asserted here — only the bank's signed webhook
+/// may release locked funds, so finishing the round trip means running the
+/// sweeper against a live bank-server and bank-webhook:
+///
+///   npm run test:offramp -w user-app
+///   npm run sweep -w user-sweeper
+///
+/// After the sweep the 40000 payout settles and the 25000 one is rejected by the
+/// dummy bank (any account starting with FAIL is), returning that reservation to
+/// the spendable balance.
+///
+/// Run with: npm run test:offramp -w user-app  (needs Postgres)
 
-const USER_PHONE = "9990000009";
+const PHONE = "9000000005";
+const START = 100_000; // ₹1000
+const SETTLES = 40_000;
+const FAILS = 25_000;
+
+async function seed() {
+  const user = await db.user.upsert({
+    where: { phone: PHONE },
+    update: {},
+    create: { phone: PHONE, email: "offramp@test.local", name: "Off-ramp", password: "x" },
+  });
+
+  await db.offRampTransaction.deleteMany({ where: { userId: user.id } });
+
+  await db.balance.upsert({
+    where: { userId: user.id },
+    update: { amount: START, locked: 0 },
+    create: { userId: user.id, amount: START, locked: 0 },
+  });
+
+  return user.id;
+}
 
 async function walletOf(userId: number) {
   const b = await db.balance.findUnique({ where: { userId } });
@@ -16,31 +48,46 @@ async function walletOf(userId: number) {
 }
 
 async function main() {
-  const user = await db.user.findUniqueOrThrow({ where: { phone: USER_PHONE } });
+  const userId = await seed();
 
-  const before = await walletOf(user.id);
-  console.log(`start                 available=${before.amount} locked=${before.locked}`);
+  const before = await walletOf(userId);
 
-  // A withdrawal larger than the balance must be refused outright.
   let refused = false;
   try {
-    await requestWithdrawal(user.id, before.amount + 1, "HDFC0001111111");
+    await requestWithdrawal(userId, START + 1, "HDFC0001111111");
   } catch (err) {
     refused = err instanceof WithdrawalError && err.reason === "INSUFFICIENT_FUNDS";
   }
-  console.log(`over-balance refused  ${refused ? "yes" : "NO"}`);
 
-  const goodToken = await requestWithdrawal(user.id, 40_000, "HDFC0002222222");
-  const failToken = await requestWithdrawal(user.id, 25_000, "FAIL0003333333");
+  const settleToken = await requestWithdrawal(userId, SETTLES, "HDFC0002222222");
+  const failToken = await requestWithdrawal(userId, FAILS, "FAIL0003333333");
 
-  const reserved = await walletOf(user.id);
-  console.log(
-    `after two requests    available=${reserved.amount} locked=${reserved.locked}  (expect 35000 / 65000)`
-  );
+  const after = await walletOf(userId);
 
-  console.log(`\ntokens:\n  settle: ${goodToken}\n  fail:   ${failToken}`);
+  const checks: [string, unknown, unknown][] = [
+    ["starting spendable", before.amount, START],
+    ["starting locked", before.locked, 0],
+    ["over-balance refused", refused, true],
+    ["spendable after reserving", after.amount, START - SETTLES - FAILS],
+    ["locked after reserving", after.locked, SETTLES + FAILS],
+    ["total unchanged", after.amount + after.locked, START],
+  ];
+
+  let failed = false;
+  for (const [label, actual, expected] of checks) {
+    const ok = actual === expected;
+    if (!ok) failed = true;
+    console.log(`  ${ok ? "ok  " : "FAIL"} ${label.padEnd(26)} ${actual}  (expected ${expected})`);
+  }
+
+  console.log(`\nnothing has left the system yet — only the webhook may release locked funds`);
+  console.log(`run the sweeper to settle these two:`);
+  console.log(`  settles: ${settleToken}`);
+  console.log(`  fails:   ${failToken}`);
+  console.log(`\n${failed ? "FAIL" : "PASS"}`);
 
   await db.$disconnect();
+  process.exit(failed ? 1 : 0);
 }
 
 main().catch(async (err) => {
