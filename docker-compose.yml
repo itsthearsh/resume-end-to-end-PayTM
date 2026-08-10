@@ -18,10 +18,49 @@ services:
       retries: 10
       start_period: 10s
 
-  # bank-server and bank-webhook join this file in build steps 2-3, once their
-  # multi-stage Dockerfiles exist. They will use:
-  #   depends_on: { postgres: { condition: service_healthy } }
-  # and reach Postgres at host `postgres`, not localhost.
+  bank-webhook:
+    build:
+      context: .
+      dockerfile: apps/bank-webhook/Dockerfile
+    container_name: paytm-bank-webhook
+    restart: unless-stopped
+    environment:
+      PORT: 3003
+      # Inside the network Postgres is reachable as `postgres`, not localhost.
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/paytm?schema=public
+      # Supplied from the host environment — never baked into the image.
+      BANK_WEBHOOK_SECRET: ${BANK_WEBHOOK_SECRET:?BANK_WEBHOOK_SECRET must be set}
+    ports:
+      - "3003:3003"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test:
+        ["CMD", "node", "-e", "fetch('http://localhost:3003/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  bank-server:
+    build:
+      context: .
+      dockerfile: apps/bank-server/Dockerfile
+    container_name: paytm-bank-server
+    restart: unless-stopped
+    environment:
+      PORT: 3002
+      BANK_WEBHOOK_SECRET: ${BANK_WEBHOOK_SECRET:?BANK_WEBHOOK_SECRET must be set}
+      WEBHOOK_URL: http://bank-webhook:3003/hdfcWebhook
+      OFFRAMP_WEBHOOK_URL: http://bank-webhook:3003/offRampWebhook
+      # Where the browser is returned to. The Next.js apps run on the host.
+      USER_APP_URL: ${USER_APP_URL:-http://localhost:3000}
+    ports:
+      - "3002:3002"
+    depends_on:
+      bank-webhook:
+        condition: service_healthy
 
 volumes:
   pgdata:

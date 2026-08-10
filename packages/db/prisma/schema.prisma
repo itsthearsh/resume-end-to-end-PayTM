@@ -4,8 +4,12 @@
 // Formatting to rupees happens at the UI edge only.
 
 generator client {
-  provider      = "prisma-client-js"
-  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+  provider = "prisma-client-js"
+  // native covers the host doing development. Both musl targets are listed
+  // because the runtime images are Alpine and get built on x64 CI as well as
+  // Apple Silicon — a missing target only shows up as a runtime failure inside
+  // the container, never at build time.
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x", "linux-musl-arm64-openssl-3.0.x"]
 }
 
 datasource db {
